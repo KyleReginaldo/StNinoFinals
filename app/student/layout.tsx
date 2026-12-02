@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { RefreshProvider } from '@/lib/refresh-context';
 import { useConfirm } from '@/lib/use-confirm';
 import {
+  Calendar,
   ClipboardList,
   FileText,
   GraduationCap,
@@ -35,12 +36,12 @@ const NAV_ITEMS = [
     icon: FileText,
     href: '/student/enrollment',
   },
-  // {
-  //   id: 'schedule',
-  //   label: 'Schedule Calendar',
-  //   icon: Calendar,
-  //   href: '/student/schedule',
-  // },
+  {
+    id: 'schedule',
+    label: 'Schedule',
+    icon: Calendar,
+    href: '/student/schedule',
+  },
   {
     id: 'grades',
     label: 'Grades',

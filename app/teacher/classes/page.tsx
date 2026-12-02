@@ -80,10 +80,11 @@ import {
 } from '@/components/ui/select';
 import { useTableControls } from '@/hooks/use-table-controls';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { drawGenderTables } from '@/lib/gender-tables';
+import { classSchedule, toScheduledClass } from '@/lib/timetable';
 import { BookOpen, Search, Users, X } from 'lucide-react';
 import { useRefresh } from '@/lib/refresh-context';
-import { parseScheduleSlots } from '@/lib/rooms';
+import { formatTime12, parseScheduleSlots } from '@/lib/rooms';
 import { formatDate } from '@/lib/format-date';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -94,6 +95,7 @@ interface Student {
   student_number: string;
   grade_level: string | null;
   section: string | null;
+  gender: string | null;
 }
 
 interface ClassItem {
@@ -212,10 +214,8 @@ export default function TeacherClassesPage() {
     doc.text(`${classItem.class_name}${classItem.grade_level ? `  |  ${classItem.grade_level}${classItem.section ? ` — ${classItem.section}` : ''}` : ''}`, 105, 37, { align: 'center' });
     doc.text(`Generated: ${generated}`, 105, 42, { align: 'center' });
 
-    autoTable(doc, {
-      startY: 48,
+    drawGenderTables(doc, classItem.students, 46, (rows) => rows.map((s, i) => [i + 1, s.student_number, s.last_name, s.first_name, s.grade_level || '—', s.section || '—']), {
       head: [['#', 'LRN', 'Last Name', 'First Name', 'Grade Level', 'Section']],
-      body: classItem.students.map((s, i) => [i + 1, s.student_number, s.last_name, s.first_name, s.grade_level || '—', s.section || '—']),
       theme: 'grid',
       headStyles: { fillColor: [30, 58, 138], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
       bodyStyles: { fontSize: 8 },
@@ -226,13 +226,19 @@ export default function TeacherClassesPage() {
     doc.save(`${classItem.class_name}_students.pdf`);
   };
 
+  // "Mon 8:00 AM - 9:00 AM; Wed …" for the Excel list
+  const scheduleText = (schedule: string | null) => {
+    const slots = parseScheduleSlots(schedule);
+    if (slots.length === 0) return formatSchedule(schedule);
+    return slots.map(s => `${DAY_LABELS[s.day] ?? s.day} ${formatTime12(s.start)} - ${formatTime12(s.end)}`).join('; ');
+  };
   const classRows = () =>
     filteredClasses.map(c => [
       c.class_name,
       c.class_code,
       c.grade_level || '',
       c.section || '',
-      formatSchedule(c.schedule).replace(/\n/g, '; '),
+      scheduleText(c.schedule),
       c.room || '',
       `Q${c.quarter}`,
       c.school_year,
@@ -251,26 +257,14 @@ export default function TeacherClassesPage() {
     });
   };
 
-  const handleExportClassesPDF = () => {
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    doc.setFontSize(14); doc.setFont('helvetica', 'bold');
-    doc.text('STO. NIÑO DE PRAGA ACADEMY', 148, 15, { align: 'center' });
-    doc.setFontSize(10); doc.setFont('helvetica', 'normal');
-    doc.text('OF LA PAZ HOMES II, INC.', 148, 21, { align: 'center' });
-    doc.setFontSize(13); doc.setFont('helvetica', 'bold');
-    doc.text('MY CLASSES', 148, 30, { align: 'center' });
-    doc.setFontSize(9); doc.setFont('helvetica', 'normal');
-    doc.text(`Generated: ${formatDate(new Date())}`, 148, 36, { align: 'center' });
-    autoTable(doc, {
-      startY: 42,
-      head: [CLASS_COLUMNS],
-      body: classRows(),
-      theme: 'grid',
-      headStyles: { fillColor: [30, 58, 138], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
-      bodyStyles: { fontSize: 8 },
-      margin: { left: 12, right: 12 },
+  // The school's "Schedule of Classes" format: weekly time grid + course legend
+  const handleExportClassesPDF = async () => {
+    const { downloadScheduleOfClasses } = await import('@/lib/timetable-pdf');
+    const teacher = JSON.parse(localStorage.getItem('teacher') || '{}');
+    await downloadScheduleOfClasses('my_classes.pdf', {
+      ...classSchedule(filteredClasses.map(toScheduledClass), 'teacher'),
+      info: [['Teacher', [teacher.first_name, teacher.last_name].filter(Boolean).join(' ')]],
     });
-    doc.save('my_classes.pdf');
   };
 
   if (loading) {

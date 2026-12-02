@@ -103,7 +103,10 @@ export default function HomePage() {
     currentAddress: DEFAULT_ADDRESS,
     currentSameAsPermanent: false,
     lrn: '',
-    parentName: '',
+    guardianLastName: '',
+    guardianFirstName: '',
+    guardianMiddleName: '',
+    guardianSuffix: '',
     parentEmail: '',
     emailAddress: '',
     guardianPhone: '+63',
@@ -200,7 +203,9 @@ export default function HomePage() {
       ...(admissionForm.currentSameAsPermanent
         ? []
         : missingAddressFields(admissionForm.currentAddress).map((f) => `Current ${f}`)),
-      ...(admissionForm.parentName.trim() ? [] : ['Guardian Name']),
+      ...(admissionForm.guardianLastName.trim() ? [] : ['Guardian Last Name']),
+      ...(admissionForm.guardianFirstName.trim() ? [] : ['Guardian First Name']),
+      ...(needsPreviousSchool && !admissionForm.previousSchool.trim() ? ['Previous School'] : []),
       ...(admissionForm.guardianSameHousehold
         ? []
         : missingAddressFields(admissionForm.guardianAddress).map((f) => `Guardian ${f}`)),
@@ -229,7 +234,13 @@ export default function HomePage() {
             ? admissionForm.permanentAddress
             : admissionForm.currentAddress,
           lrn: admissionForm.lrn,
-          parent_name: admissionForm.parentName,
+          // One stored name ("First Middle Last Suffix"), entered as separate parts
+          parent_name: [
+            admissionForm.guardianFirstName,
+            admissionForm.guardianMiddleName,
+            admissionForm.guardianLastName,
+            admissionForm.guardianSuffix,
+          ].map((part) => part.trim()).filter(Boolean).join(' '),
           // "Same household" = where the child currently lives
           guardian_address: admissionForm.guardianSameHousehold
             ? admissionForm.currentSameAsPermanent
@@ -265,7 +276,10 @@ export default function HomePage() {
           currentAddress: DEFAULT_ADDRESS,
           currentSameAsPermanent: false,
           lrn: '',
-          parentName: '',
+          guardianLastName: '',
+          guardianFirstName: '',
+          guardianMiddleName: '',
+          guardianSuffix: '',
           parentEmail: '',
           emailAddress: '',
           guardianPhone: '+63',
@@ -1031,6 +1045,7 @@ export default function HomePage() {
                             <Label
                               htmlFor="previousSchool"
                               className="text-sm font-medium text-gray-700"
+                              required
                             >
                               Previous School
                             </Label>
@@ -1044,6 +1059,7 @@ export default function HomePage() {
                                   previousSchool: e.target.value,
                                 })
                               }
+                              required
                               disabled={isSubmittingAdmission}
                               className="h-11 bg-white border-gray-200"
                             />
@@ -1302,23 +1318,23 @@ export default function HomePage() {
                         <h4 className="font-bold text-gray-900 text-sm">
                           Guardian Information
                         </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-5">
                           <div className="space-y-1.5">
                             <Label
-                              htmlFor="parentName"
+                              htmlFor="guardianLastName"
                               className="text-sm font-medium text-gray-700"
                               required
                             >
-                              Guardian Name
+                              Guardian Last Name
                             </Label>
                             <Input
-                              id="parentName"
-                              value={admissionForm.parentName}
-                              placeholder="Full name of parent or guardian"
+                              id="guardianLastName"
+                              value={admissionForm.guardianLastName}
+                              placeholder="e.g., Dela Cruz"
                               onChange={(e) =>
                                 setAdmissionForm({
                                   ...admissionForm,
-                                  parentName: e.target.value,
+                                  guardianLastName: e.target.value,
                                 })
                               }
                               required
@@ -1326,6 +1342,79 @@ export default function HomePage() {
                               className="h-11 bg-white border-gray-200"
                             />
                           </div>
+                          <div className="space-y-1.5">
+                            <Label
+                              htmlFor="guardianFirstName"
+                              className="text-sm font-medium text-gray-700"
+                              required
+                            >
+                              Guardian First Name
+                            </Label>
+                            <Input
+                              id="guardianFirstName"
+                              value={admissionForm.guardianFirstName}
+                              placeholder="e.g., Maria"
+                              onChange={(e) =>
+                                setAdmissionForm({
+                                  ...admissionForm,
+                                  guardianFirstName: e.target.value,
+                                })
+                              }
+                              required
+                              disabled={isSubmittingAdmission}
+                              className="h-11 bg-white border-gray-200"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label
+                              htmlFor="guardianMiddleName"
+                              className="text-sm font-medium text-gray-700"
+                            >
+                              Middle Name
+                            </Label>
+                            <Input
+                              id="guardianMiddleName"
+                              value={admissionForm.guardianMiddleName}
+                              placeholder="Optional"
+                              onChange={(e) =>
+                                setAdmissionForm({
+                                  ...admissionForm,
+                                  guardianMiddleName: e.target.value,
+                                })
+                              }
+                              disabled={isSubmittingAdmission}
+                              className="h-11 bg-white border-gray-200"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label className="text-sm font-medium text-gray-700">
+                              Suffix
+                            </Label>
+                            <Select
+                              value={admissionForm.guardianSuffix || 'none'}
+                              onValueChange={(v) =>
+                                setAdmissionForm({
+                                  ...admissionForm,
+                                  guardianSuffix: v === 'none' ? '' : v,
+                                })
+                              }
+                              disabled={isSubmittingAdmission}
+                            >
+                              <SelectTrigger className="h-11 bg-white border-gray-200" aria-label="Guardian suffix">
+                                <SelectValue placeholder="None" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="none">None</SelectItem>
+                                {ADMISSION_SUFFIX_OPTIONS.map((s) => (
+                                  <SelectItem key={s} value={s}>
+                                    {s}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                           <div className="space-y-1.5">
                             <Label
                               htmlFor="parentEmail"

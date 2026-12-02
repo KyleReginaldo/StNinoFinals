@@ -1304,8 +1304,8 @@ export default function StudentDashboard() {
           : 'N/A';
       const actionTaken =
         generalAverage !== 'N/A' && parseFloat(generalAverage) >= 75
-          ? 'PROMOTED'
-          : 'RETAINED';
+          ? 'PASSED'
+          : 'FAILED';
 
       // Add general average row
       tableData.push([

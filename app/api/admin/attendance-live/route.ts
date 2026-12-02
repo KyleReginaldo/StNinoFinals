@@ -401,7 +401,6 @@ export async function GET(request: Request) {
         section: isTeacher ? null : person?.section || 'N/A',
         scanTime: record.scan_time || record.created_at,
         status: record.status || 'Present',
-        rfidCard: record.rfid_card || record.rfid_tag || 'N/A',
         studentPhoto: person?.photo_url || null,
         scanType: scanType,
         timeIn: record.time_in || null,
@@ -626,7 +625,6 @@ export async function POST(request: Request) {
           {
             success: false,
             error: `Database error: ${fetchError.message}`,
-            searchedRfid: rfidNormalized,
             records: [],
           },
           {
@@ -736,7 +734,6 @@ export async function POST(request: Request) {
                   gradeLevel: 'Assign in Admin',
                   section: '',
                   status: 'Registered',
-                  rfidCard: rfidNormalized,
                   scanType: 'assignment',
                 },
               },
@@ -792,7 +789,6 @@ export async function POST(request: Request) {
                     gradeLevel: 'Unauthorized Access',
                     section: '',
                     status: 'ALERT',
-                    rfidCard: rfidNormalized,
                   },
                   strikes,
                 },
@@ -813,9 +809,8 @@ export async function POST(request: Request) {
           return NextResponse.json(
             {
               success: false,
-              error: `No student or teacher found for RFID: ${rfidNormalized}. Please assign this RFID card in the admin panel.`,
-              searchedRfid: rfidNormalized,
-              message: `RFID ${rfidNormalized} not assigned to any student or teacher`,
+              error: 'This card is not assigned to any student or teacher. Please assign it in the admin panel.',
+              message: 'Card not registered',
             },
             {
               status: 200,
@@ -1109,7 +1104,6 @@ export async function POST(request: Request) {
       section: isTeacher ? null : personInfo?.section || 'N/A',
       scanTime: newRecord.scan_time || newRecord.created_at,
       status: newRecord.status || 'Present',
-      rfidCard: newRecord.rfid_card || scanData.rfidCard || 'N/A',
       studentPhoto:
         personInfo?.photo_url ||
         personInfo?.profile_picture ||

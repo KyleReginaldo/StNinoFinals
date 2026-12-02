@@ -297,10 +297,20 @@ export default function AdminEnrollmentPage() {
         });
         return;
       }
-      showAlert({
-        message: decision === 'approved' ? 'Student enrolled and approved!' : 'Request rejected.',
-        type: decision === 'approved' ? 'success' : 'info',
-      });
+      if (decision === 'approved' && payload?.enrolledSubjects === 0) {
+        showAlert({
+          message: `Approved${payload.section ? ` into ${payload.section}` : ''}, but that section has no subjects yet, so the student is not in any class. Add the section's subjects in Classes: students already in the section are ticked automatically.`,
+          type: 'warning',
+        });
+      } else {
+        showAlert({
+          message:
+            decision === 'approved'
+              ? `Student approved${payload?.section ? ` into ${payload.section}` : ''} and enrolled in ${payload?.enrolledSubjects ?? 'the section’s'} subject${payload?.enrolledSubjects === 1 ? '' : 's'}.`
+              : 'Request rejected.',
+          type: decision === 'approved' ? 'success' : 'info',
+        });
+      }
       closeModal();
       fetchRequests();
       triggerRefresh();

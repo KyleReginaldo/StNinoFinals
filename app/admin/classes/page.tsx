@@ -90,6 +90,10 @@ interface Student {
 const withCurrent = (opts: string[], current: string) =>
   current && !opts.includes(current) ? [current, ...opts].sort() : opts;
 
+/** Case/space-insensitive match ("grade 7 " = "Grade 7"); empty never matches. */
+const sameText = (a: string | null | undefined, b: string | null | undefined) =>
+  !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export default function ClassesManagementPage() {
   const [classes, setClasses] = useState<Class[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -398,15 +402,11 @@ export default function ClassesManagementPage() {
   const filteredStudents = useMemo(() => {
     let list = students;
     if (formData.grade_level) {
-      list = list.filter(s =>
-        s.grade_level && s.grade_level.trim().toLowerCase() === formData.grade_level.trim().toLowerCase()
-      );
+      list = list.filter(s => sameText(s.grade_level, formData.grade_level));
     }
     // When a section is selected, show only that section's students (not unassigned ones)
     if (formData.section) {
-      list = list.filter(s =>
-        !!s.section && s.section.trim().toLowerCase() === formData.section.trim().toLowerCase()
-      );
+      list = list.filter(s => sameText(s.section, formData.section));
     }
     if (studentSearch.trim()) {
       const q = studentSearch.toLowerCase();
@@ -784,7 +784,13 @@ export default function ClassesManagementPage() {
                 <Label htmlFor="section">Section</Label>
                 <Select
                   value={formData.section}
-                  onValueChange={value => setFormData({ ...formData, section: value })}
+                  onValueChange={value => {
+                    setFormData({ ...formData, section: value });
+                    // New subject: everyone already in this section takes it (the admin can untick)
+                    if (!editingClass) {
+                      setSelectedStudentIds(students.filter(s => sameText(s.grade_level, formData.grade_level) && sameText(s.section, value)).map(s => s.id));
+                    }
+                  }}
                 >
                   <SelectTrigger id="section"><SelectValue placeholder="Select section" /></SelectTrigger>
                   <SelectContent>

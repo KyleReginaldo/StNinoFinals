@@ -1,6 +1,7 @@
 import { birthDateError, NAME_FIELDS, nameCaseFields } from '@/lib/person';
 import { GRADE_LEVELS, normalizeGradeLevel } from '@/lib/grade-levels';
 import { lrnError } from '@/lib/lrn';
+import { lrnDuplicateError } from '@/lib/admission-duplicates';
 import { normalizeGender } from '@/lib/gender';
 import { formatAddress, missingAddressFields, normalizeAddress } from '@/lib/address';
 import { Database } from '@/database.types';
@@ -132,19 +133,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: lrnOwner } = lrn
-      ? await supabase
-          .from('users')
-          .select('id')
-          .or(`student_number.eq.${lrn},lrn.eq.${lrn}`)
-          .limit(1)
-          .maybeSingle()
-      : { data: null };
-    if (lrnOwner) {
-      return NextResponse.json(
-        { success: false, error: 'This LRN is already registered. Please contact the school.' },
-        { status: 409 }
-      );
+    // One LRN = one learner: checked against students AND applications that aren't rejected.
+    // The applicant's own pending application (same email) is skipped: resubmitting corrects it.
+    if (lrn) {
+      const [{ data: students }, { data: applications }] = await Promise.all([
+        supabase.from('users').select('first_name, last_name').or(`student_number.eq.${lrn},lrn.eq.${lrn}`),
+        supabase
+          .from('admissions')
+          .select('first_name, last_name, email_address')
+          .eq('lrn', lrn)
+          .neq('status', 'rejected'),
+      ]);
+      const others = [
+        ...(students ?? []),
+        ...(applications ?? []).filter((a) => (a.email_address ?? '').trim().toLowerCase() !== String(body.email_address).trim().toLowerCase()),
+      ];
+      const duplicate = lrnDuplicateError({ first_name: body.first_name, last_name: body.last_name }, others);
+      if (duplicate) {
+        return NextResponse.json({ success: false, error: duplicate }, { status: 409 });
+      }
     }
 
     const ENROLLMENT_TYPES =['new', 'returning', 'transferee', 'returnee', 'repeater'];
@@ -155,7 +162,7 @@ export async function POST(request: Request) {
     // Previous school is only meaningful for transferees/returnees
     if (
       (enrollmentType === 'transferee' || enrollmentType === 'returnee') &&
-      !body.previous_school
+      !String(body.previous_school ?? '').trim()
     ) {
       return NextResponse.json(
         {
@@ -224,7 +231,7 @@ export async function POST(request: Request) {
       phone_number: body.phone_number,
       guardian_phone: body.guardian_phone || body.phone_number,
       intended_grade_level: gradeLevel,
-      previous_school: body.previous_school || null,
+      previous_school: String(body.previous_school ?? '').trim() || null,
       enrollment_type: enrollmentType,
       school_year: body.school_year || null,
       additional_message: body.additional_message || null,

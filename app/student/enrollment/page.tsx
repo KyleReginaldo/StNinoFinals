@@ -54,7 +54,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApprovedGrades } from '../hooks/useStudentRecords';
 import { useStudentAuth } from '../hooks/useStudentAuth';
-import { GRADE_LEVELS, normalizeGradeLevel } from '@/lib/grade-levels';
+import { GRADE_LEVELS, highestGrade, normalizeGradeLevel } from '@/lib/grade-levels';
+import { GradeLevelSelect } from '@/components/grade-level-select';
 import { summarizeGrades, type GradeSummaryRow } from '@/lib/grades';
 
 const CURRENT_SCHOOL_YEAR = getEnrollmentSchoolYear();
@@ -182,6 +183,12 @@ export default function EnrollmentPage() {
 
   // Derive the suggested next grade from the last approved enrollment.
   // Quarter is no longer chosen by the student — it is set automatically.
+  // Current grade = the record's grade or any approved enrollment, whichever is higher
+  const currentGrade = highestGrade([
+    student?.grade_level,
+    ...enrollmentHistory.filter((r) => r.status === 'approved').map((r) => r.grade_level),
+  ]);
+
   const suggestedGrade = useMemo(() => {
     const lastApproved = enrollmentHistory.find((r) => r.status === 'approved');
     if (!lastApproved) return null;
@@ -1342,6 +1349,7 @@ export default function EnrollmentPage() {
           studentId={student?.id ? String(student.id) : undefined}
           schoolYear={activeSchoolYear ?? CURRENT_SCHOOL_YEAR}
           fromAdmission={!!admissionData?.intendedGradeLevel}
+          currentGrade={currentGrade}
         />
       </div>
     );
@@ -1404,6 +1412,7 @@ export default function EnrollmentPage() {
           studentId={student?.id ? String(student.id) : undefined}
             schoolYear={activeSchoolYear ?? CURRENT_SCHOOL_YEAR}
             fromAdmission={!!admissionData?.intendedGradeLevel}
+          currentGrade={currentGrade}
           />
         </>
       )}
@@ -1511,6 +1520,7 @@ function EnrollmentForm({
   schoolYear,
   fromAdmission,
   studentId,
+  currentGrade,
 }: {
   gradeLevel: string;
   setGradeLevel: (v: string) => void;
@@ -1529,6 +1539,8 @@ function EnrollmentForm({
   schoolYear: string;
   fromAdmission?: boolean;
   studentId?: string;
+  /** Highest grade the student already has; lower grades can't be picked. */
+  currentGrade: string | null;
 }) {
   return (
     <Card className="bg-white border border-gray-200 shadow-sm">
@@ -1561,18 +1573,12 @@ function EnrollmentForm({
         )}
         <div className="space-y-1.5">
           <Label htmlFor="gradeLevel" required>Grade Level</Label>
-          <Select value={gradeLevel} onValueChange={setGradeLevel}>
-            <SelectTrigger id="gradeLevel">
-              <SelectValue placeholder="Select grade level" />
-            </SelectTrigger>
-            <SelectContent>
-              {GRADE_LEVELS.map((g) => (
-                <SelectItem key={g} value={g}>
-                  {g}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <GradeLevelSelect
+            id="gradeLevel"
+            value={gradeLevel}
+            onChange={setGradeLevel}
+            currentGrade={currentGrade}
+          />
         </div>
 
         {isSHS && (
