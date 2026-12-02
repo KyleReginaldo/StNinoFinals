@@ -49,10 +49,15 @@ export const shortTime = (t: string) => {
   return `${h % 12 || 12}:${pad(m || 0)}`;
 };
 
+/** The school day the grid always shows (classes outside it still extend it). */
+export const SCHOOL_DAY = { start: '06:00', end: '18:00' };
+const STEP = 30; // minutes per row, as on the printed schedule
+
 /**
- * Builds the grid. Kept compact on purpose: rows run only from the hour of the first class
- * to the hour after the last one, in 30-minute steps (15 when a class starts or ends off the
- * half hour). Saturday shows only when something is scheduled on it.
+ * Builds the grid: 30-minute rows from 6:00 AM to 6:00 PM every time (a formal, fixed layout),
+ * stretched only if a class falls outside those hours. Saturday shows only when used.
+ * A class that starts or ends off the half hour (e.g. 9:00-9:15) fills its half-hour row(s)
+ * and shows its exact time in the cell.
  * A class overlapping one already placed is listed inside that cell instead (the admin's
  * clash checks should prevent this; the grid just never drops a class).
  */
@@ -61,21 +66,23 @@ export function buildTimetable(entries: TimetableEntry[]): Timetable {
     .filter((e) => (TIMETABLE_DAYS as readonly string[]).includes(e.day) && toMinutes(e.end) > toMinutes(e.start))
     .sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
   const days = TIMETABLE_DAYS.filter((d) => d !== 'Sa' || valid.some((e) => e.day === 'Sa'));
-  if (valid.length === 0) return { days, rows: [] };
 
-  const step = valid.every((e) => toMinutes(e.start) % 30 === 0 && toMinutes(e.end) % 30 === 0) ? 30 : 15;
-  const first = Math.floor(Math.min(...valid.map((e) => toMinutes(e.start))) / 60) * 60;
-  const last = Math.ceil(Math.max(...valid.map((e) => toMinutes(e.end))) / 60) * 60;
+  const first = Math.min(toMinutes(SCHOOL_DAY.start), ...valid.map((e) => Math.floor(toMinutes(e.start) / 60) * 60));
+  const last = Math.max(toMinutes(SCHOOL_DAY.end), ...valid.map((e) => Math.ceil(toMinutes(e.end) / 60) * 60));
 
   const rows: Timetable['rows'] = [];
-  for (let m = first; m < last; m += step) {
-    rows.push({ start: toTime(m), end: toTime(m + step), cells: days.map(() => null) });
+  for (let m = first; m < last; m += STEP) {
+    rows.push({ start: toTime(m), end: toTime(m + STEP), cells: days.map(() => null) });
   }
 
-  for (const entry of valid) {
+  for (const original of valid) {
+    const offGrid = toMinutes(original.start) % STEP !== 0 || toMinutes(original.end) % STEP !== 0;
+    const entry = offGrid
+      ? { ...original, lines: [original.lines[0], `${shortTime(original.start)}-${shortTime(original.end)}`, ...original.lines.slice(1)] }
+      : original;
     const col = days.indexOf(entry.day as (typeof TIMETABLE_DAYS)[number]);
-    const top = Math.floor((toMinutes(entry.start) - first) / step);
-    const bottom = Math.ceil((toMinutes(entry.end) - first) / step);
+    const top = Math.floor((toMinutes(entry.start) - first) / STEP);
+    const bottom = Math.ceil((toMinutes(entry.end) - first) / STEP);
     const taken = rows.slice(top, bottom).map((r) => r.cells[col]).find(Boolean);
     if (taken) {
       ('coveredBy' in taken ? taken.coveredBy : taken).entries.push(entry);
@@ -86,6 +93,14 @@ export function buildTimetable(entries: TimetableEntry[]): Timetable {
     for (let r = top + 1; r < bottom; r++) rows[r].cells[col] = { coveredBy: block };
   }
   return { days, rows };
+}
+
+/**
+ * The text a cell shows: 2 lines per half-hour row it spans, so every row keeps the same
+ * height (the full details are in the legend, and in the tooltip on screen).
+ */
+export function blockLines(block: TimetableBlock): string[] {
+  return block.entries.flatMap((e) => e.lines).slice(0, block.span * 2);
 }
 
 /** Soft fills, one per subject, so the same subject has the same color all week. */

@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { buildTimetable, shortTime, TIMETABLE_DAY_NAMES, timetableColors, type ClassSchedule, type TimetableEntry } from '@/lib/timetable';
+import { blockLines, buildTimetable, shortTime, TIMETABLE_DAY_NAMES, timetableColors, type ClassSchedule, type TimetableEntry } from '@/lib/timetable';
 import { useAlert } from '@/lib/use-alert';
 import { Download } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -51,16 +51,12 @@ export function ScheduleGrid({ entries }: { entries: TimetableEntry[] }) {
                     key={i}
                     rowSpan={cell.span}
                     title={title}
-                    className="border border-gray-300 px-1 py-0.5 text-center align-middle"
+                    className="border border-gray-300 px-1 text-center align-middle leading-[11px]"
                     style={{ backgroundColor: rgb(colorOf(cell.entries[0].colorKey)) }}
                   >
-                    {cell.entries.map((e, k) => (
-                      <div key={k} className="overflow-hidden">
-                        {e.lines.map((line, j) => (
-                          <div key={j} className={j === 0 ? 'font-semibold text-gray-900' : 'text-gray-700'}>
-                            {line}
-                          </div>
-                        ))}
+                    {blockLines(cell).map((line, j) => (
+                      <div key={j} className={`truncate ${j === 0 ? 'font-semibold text-gray-900' : 'text-gray-700'}`}>
+                        {line}
                       </div>
                     ))}
                   </td>
