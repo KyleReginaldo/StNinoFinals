@@ -21,7 +21,7 @@ import { type GradeImportPlan, planGradeImport } from '@/lib/grade-import';
 import { useAlert } from '@/lib/use-alert';
 import { useConfirm } from '@/lib/use-confirm';
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { drawGenderTables, lastFirst } from '@/lib/gender-tables';
 import { CheckCircle2, Clock, GraduationCap, History, Lock, Save, Search, Upload, XCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -51,9 +51,14 @@ interface GradeRow {
   gradeId: string | null;
   reviewedAt: string | null;
   rejectionReason: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  gender?: string | null;
 }
 
-type FlatGradeRow = GradeRow & { statusLabel: string };
+// sortGrade/sortStatus: the values as of the last load or sort/filter change, so a row does not
+// jump away while the teacher is typing its grade (the shown grade is always the live one)
+type FlatGradeRow = GradeRow & { statusLabel: string; sortGrade: string; sortStatus: string };
 
 const STATUS_CONFIG = {
   approved: { label: 'Approved', dot: 'bg-green-500', rowClass: 'bg-green-50' },
@@ -231,6 +236,10 @@ export default function TeacherGrades() {
       showAlert({ message: 'Grading period is locked. Contact your administrator.', type: 'error' });
       return;
     }
+    if (missingGrades > 0) {
+      showAlert({ message: `Please enter a grade for every student before submitting. ${missingGrades} student${missingGrades !== 1 ? 's have' : ' has'} no grade yet.`, type: 'warning' });
+      return;
+    }
     const submittable = gradesData.filter(s => s.status !== 'approved' && s.grade !== '');
     if (submittable.length === 0) {
       showAlert({ message: 'No new or updated grades to submit.', type: 'warning' });
@@ -358,14 +367,12 @@ export default function TeacherGrades() {
     doc.text(`Class: ${className}`, 105, 37, { align: 'center' });
     doc.text(`Generated: ${generated}`, 105, 42, { align: 'center' });
 
-    autoTable(doc, {
-      startY: 48,
-      head: [['LRN', 'Student Name', 'Grade', 'Status']],
-      body: gradesData.map(s => [s.studentId || '', s.name || '', s.grade || '', s.status || 'Not submitted']),
+    drawGenderTables(doc, gradesData, 46, rows => rows.map((s, i) => [i + 1, s.studentId || '', lastFirst(s) || s.name || '', s.grade || '', s.status || 'Not submitted']), {
+      head: [['#', 'LRN', 'Student Name', 'Grade', 'Status']],
       theme: 'grid',
       headStyles: { fillColor: [153, 27, 27], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
       bodyStyles: { fontSize: 8 },
-      columnStyles: { 2: { halign: 'center' }, 3: { halign: 'center' } },
+      columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 3: { halign: 'center' }, 4: { halign: 'center' } },
       margin: { left: 15, right: 15 },
     });
 
@@ -373,13 +380,32 @@ export default function TeacherGrades() {
     showAlert({ message: 'Grades exported successfully!', type: 'success' });
   };
 
-  const flatGrades = useMemo<FlatGradeRow[]>(() =>
+  const liveRows = useMemo(() =>
     gradesData.map(g => {
       const grade = pendingImport[String(g.id)]?.grade ?? g.grade; // preview shows the file's grade
       return { ...g, grade, statusLabel: g.status || (grade ? 'unsaved' : '') };
     }),
     [gradesData, pendingImport]
   );
+  const [orderSnapshot, setOrderSnapshot] = useState<Record<string, { grade: string; statusLabel: string }>>({});
+  const freezeOrder = useCallback(
+    () => setOrderSnapshot(Object.fromEntries(liveRows.map(r => [String(r.id), { grade: r.grade, statusLabel: r.statusLabel }]))),
+    [liveRows]
+  );
+  // Re-take the snapshot when rows are (re)loaded or an import preview starts/ends, not on each keystroke
+  const loadKey = `${selectedClassId}|${gradesData.map(g => `${g.id}:${g.status}`).join(',')}|${pendingCount}`;
+  useEffect(freezeOrder, [loadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flatGrades = useMemo<FlatGradeRow[]>(() =>
+    liveRows.map(r => {
+      const snap = orderSnapshot[String(r.id)];
+      return { ...r, sortGrade: snap?.grade ?? r.grade, sortStatus: snap?.statusLabel ?? r.statusLabel };
+    }),
+    [liveRows, orderSnapshot]
+  );
+  const sortBy = (key: string) => { freezeOrder(); tc.toggleSort(key); };
+
+  // Every student who isn't approved yet needs a grade before Submit (approved ones are final)
+  const missingGrades = gradesData.filter(s => s.status !== 'approved' && String(s.grade ?? '').trim() === '').length;
 
   const isImported = useCallback((id: string | number) => String(id) in pendingImport, [pendingImport]);
   const tc = useTableControls(flatGrades, {
@@ -439,8 +465,8 @@ export default function TeacherGrades() {
                   />
                 </div>
                 <Select
-                  value={tc.filters['statusLabel'] || 'all'}
-                  onValueChange={v => tc.setFilter('statusLabel', v === 'all' ? '' : v)}
+                  value={tc.filters['sortStatus'] || 'all'}
+                  onValueChange={v => { freezeOrder(); tc.setFilter('sortStatus', v === 'all' ? '' : v); }}
                 >
                   <SelectTrigger className="w-36 h-8 text-sm">
                     <SelectValue placeholder="Status" />
@@ -483,11 +509,21 @@ export default function TeacherGrades() {
                     </Button>
                     <ExportDropdown size="sm" onPDF={handleExportPDF} onExcel={handleExportExcel} />
                     {/* Up top, not below the table: teachers typed grades and never scrolled to submit */}
+                    {missingGrades > 0 && !gradingLocked && (
+                      <span className="text-xs font-medium text-amber-700">
+                        {missingGrades} student{missingGrades !== 1 ? 's' : ''} without a grade
+                      </span>
+                    )}
                     <Button
                       size="sm"
                       onClick={handleSaveGrades}
-                      disabled={isSavingGrades || gradingLocked || pendingCount > 0}
-                      title={gradingLocked ? 'Grading period is locked' : pendingCount > 0 ? 'Click Import (or Cancel) for the file first' : undefined}
+                      disabled={isSavingGrades || gradingLocked || pendingCount > 0 || missingGrades > 0}
+                      title={
+                        gradingLocked ? 'Grading period is locked'
+                        : pendingCount > 0 ? 'Click Import (or Cancel) for the file first'
+                        : missingGrades > 0 ? `Enter a grade for every student first (${missingGrades} missing)`
+                        : undefined
+                      }
                       className="bg-primary hover:bg-primary/90 text-white disabled:opacity-50"
                     >
                       {isSavingGrades ? (
@@ -622,10 +658,10 @@ export default function TeacherGrades() {
                 <table className="w-full min-w-[550px]">
                   <thead>
                     <tr className="bg-gray-50">
-                      <SortHeader label="Student Name" sortKey="name"        currentSort={tc.sort} onSort={tc.toggleSort} className="pl-4" />
-                      <SortHeader label="LRN"  sortKey="studentId"   currentSort={tc.sort} onSort={tc.toggleSort} />
-                      <SortHeader label="Grade"        sortKey="grade"       currentSort={tc.sort} onSort={tc.toggleSort} />
-                      <SortHeader label="Status"       sortKey="statusLabel" currentSort={tc.sort} onSort={tc.toggleSort} />
+                      <SortHeader label="Student Name" sortKey="name"       currentSort={tc.sort} onSort={sortBy} className="pl-4" />
+                      <SortHeader label="LRN"          sortKey="studentId"  currentSort={tc.sort} onSort={sortBy} />
+                      <SortHeader label="Grade"        sortKey="sortGrade"  currentSort={tc.sort} onSort={sortBy} />
+                      <SortHeader label="Status"       sortKey="sortStatus" currentSort={tc.sort} onSort={sortBy} />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">

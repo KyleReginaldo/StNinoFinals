@@ -20,13 +20,13 @@ import {
 } from '@/lib/grades';
 import { useRefresh } from '@/lib/refresh-context';
 import { useAlert } from '@/lib/use-alert';
+import { ReportCardTable } from '@/components/grades/report-card-table';
 import { ClipboardList } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 import { useStudentAuth } from '../hooks/useStudentAuth';
 import { useActiveSchoolYear, useApprovedGrades, useEnrollmentHistory } from '../hooks/useStudentRecords';
 
-const passing = (g: number) => g >= PASSING_GRADE;
 
 export default function ReportsPage() {
   const { student, isLoading } = useStudentAuth();
@@ -47,8 +47,6 @@ export default function ReportsPage() {
   const year = pickedYear ?? defaultSchoolYear(years, activeYear);
 
   const card = useMemo(() => summarizeGrades(grades ?? [], year), [grades, year]);
-  const finals = card.map((r) => r.average).filter((a): a is number => a !== null);
-  const generalAverage = gradeAverage(finals);
 
   const name = useMemo(() => {
     if (!student) return '';
@@ -64,7 +62,7 @@ export default function ReportsPage() {
   const certAverage = gradeAverage(rows.map((r) => r.grade));
   const certAverageRounded = certAverage === null ? null : Math.round(certAverage);
   const verdict = (avg: number | null) =>
-    avg === null ? '' : coverage === 'all' ? (avg >= PASSING_GRADE ? 'PROMOTED' : 'RETAINED') : avg >= PASSING_GRADE ? 'PASSED' : 'FAILED';
+    avg === null ? '' : avg >= PASSING_GRADE ? 'PASSED' : 'FAILED';
 
   const generateExcel = useCallback(async () => {
     if (!student || rows.length === 0) {
@@ -210,47 +208,7 @@ export default function ReportsPage() {
               </dl>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50 text-left text-xs text-gray-500">
-                    <tr>
-                      <th className="px-4 py-2 font-medium">Subject</th>
-                      {[1, 2, 3, 4].map((q) => (
-                        <th key={q} className="px-3 py-2 font-medium text-center">Q{q}</th>
-                      ))}
-                      <th className="px-3 py-2 font-medium text-center">Final</th>
-                      <th className="px-4 py-2 font-medium text-right">Remarks</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {card.map((r) => (
-                      <tr key={r.subject}>
-                        <td className="px-4 py-2.5 text-gray-900">{r.subject}</td>
-                        {([1, 2, 3, 4] as const).map((q) => (
-                          <td key={q} className="px-3 py-2.5 text-center tabular-nums text-gray-700">{r.quarters[q] ?? '—'}</td>
-                        ))}
-                        <td className={`px-3 py-2.5 text-center tabular-nums font-semibold ${r.average !== null && !passing(r.average) ? 'text-red-700' : 'text-gray-900'}`}>
-                          {r.average ?? '—'}
-                        </td>
-                        <td className={`px-4 py-2.5 text-right text-xs font-medium ${r.average !== null && !passing(r.average) ? 'text-red-700' : 'text-gray-600'}`}>
-                          {r.average === null ? '—' : passing(r.average) ? 'Passed' : 'Failed'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot className="border-t-2 border-gray-200 bg-gray-50">
-                    <tr>
-                      <td className="px-4 py-2.5 font-semibold text-gray-900" colSpan={5}>General average</td>
-                      <td className={`px-3 py-2.5 text-center tabular-nums font-bold ${generalAverage !== null && !passing(generalAverage) ? 'text-red-700' : 'text-gray-900'}`}>
-                        {generalAverage ?? '—'}
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-xs font-semibold text-gray-700">
-                        {generalAverage === null ? '' : passing(generalAverage) ? 'Promoted' : 'Retained'}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+              <ReportCardTable rows={card} />
             </CardContent>
           </Card>
 

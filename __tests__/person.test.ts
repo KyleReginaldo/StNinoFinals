@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { birthDateError, isValidPhPhone, maskStudentName, nameCase, nameCaseFields } from '../lib/person';
 
+describe('suffixCase via nameCaseFields', () => {
+  it('keeps roman numerals uppercase and name-cases Jr./Sr.', () => {
+    const out = (suffix: string) => nameCaseFields({ suffix }, ['suffix']).suffix;
+    expect(['iii', 'II', 'iv', 'V', 'jr.', 'SR.'].map(out)).toEqual(['III', 'II', 'IV', 'V', 'Jr.', 'Sr.']);
+  });
+});
+
 describe('nameCase', () => {
   it('capitalizes each word', () => {
     expect(nameCase('juan DELA cruz')).toBe('Juan Dela Cruz');

@@ -2,6 +2,7 @@
 
 import { formatDate } from '@/lib/format-date';
 import { GenderCell } from '@/components/admin/gender-cell';
+import { GenderSelect } from '@/components/gender-select';
 import { AddressData, AddressSelector } from '@/components/ui/address-selector';
 import { composeTreceAddress } from '@/lib/address';
 import { isValidPhPhone } from '@/lib/person';
@@ -163,6 +164,7 @@ export default function TeacherManagementPage() {
     phone_number: '',
     date_of_birth: '', // admin picks it; the picker opens around 18 years ago
     date_hired: '',
+    gender: '',
     address: initialAddress,
     rfid: '',
   });
@@ -179,6 +181,7 @@ export default function TeacherManagementPage() {
     phone_number: '',
     date_of_birth: '',
     date_hired: '',
+    gender: '',
     address: initialAddress,
     rfid: '',
   });
@@ -229,6 +232,7 @@ export default function TeacherManagementPage() {
     if (!newTeacher.department.trim()) missing.push('Department');
     if (!isValidPhPhone(newTeacher.phone_number)) missing.push('Phone Number');
     if (!newTeacher.date_of_birth) missing.push('Date of Birth');
+    if (!newTeacher.gender) missing.push('Gender');
     if (!newTeacher.address.barangay || !newTeacher.address.streetDetails.trim()) missing.push('Address');
     if (missing.length) { setAddError(`Required: ${missing.join(', ')}`); return; }
     setAddingTeacher(true);
@@ -266,6 +270,7 @@ export default function TeacherManagementPage() {
         phone_number: '',
         date_of_birth: '', // admin picks it; the picker opens around 18 years ago
         date_hired: '',
+        gender: '',
         address: initialAddress,
         rfid: '',
       });
@@ -291,6 +296,7 @@ export default function TeacherManagementPage() {
     if (!editTeacher.department?.trim()) missing.push('Department');
     if (!isValidPhPhone(editTeacher.phone_number)) missing.push('Phone Number');
     if (!editTeacher.date_of_birth) missing.push('Date of Birth');
+    if (!editTeacher.gender) missing.push('Gender');
     if (!composeAddress(editTeacher.address)) missing.push('Address');
     if (missing.length) { setEditError(`Required: ${missing.join(', ')}`); return; }
     setUpdatingTeacher(true);
@@ -394,6 +400,7 @@ export default function TeacherManagementPage() {
       phone_number: teacher.phone_number || '',
       date_of_birth: teacher.date_of_birth || '',
       date_hired: teacher.date_hired || '',
+      gender: teacher.gender || '',
       address: {
         barangay: '',
         barangayName: '',
@@ -600,6 +607,10 @@ export default function TeacherManagementPage() {
                         setNewTeacher({ ...newTeacher, date_of_birth: v })
                       }
                     />
+                  </div>
+                  <div>
+                    <Label required>Gender</Label>
+                    <GenderSelect value={newTeacher.gender} onChange={(gender) => setNewTeacher({ ...newTeacher, gender })} />
                   </div>
                   <div>
                     <Label>Date Hired</Label>
@@ -811,6 +822,10 @@ export default function TeacherManagementPage() {
                       setEditTeacher({ ...editTeacher, date_of_birth: v })
                     }
                   />
+                </div>
+                <div>
+                  <Label required>Gender</Label>
+                  <GenderSelect value={editTeacher.gender} onChange={(gender) => setEditTeacher({ ...editTeacher, gender })} />
                 </div>
                 <div>
                   <Label>Date Hired</Label>

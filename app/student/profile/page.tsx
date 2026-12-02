@@ -25,6 +25,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudentAuth } from '../hooks/useStudentAuth';
 import { normalizeGradeLevel } from '@/lib/grade-levels';
+import { NAME_FIELDS, nameCaseFields } from '@/lib/person';
+import { GenderSelect } from '@/components/gender-select';
 
 export default function ProfilePage() {
   const { student, setStudent, isLoading } = useStudentAuth();
@@ -70,6 +72,7 @@ export default function ProfilePage() {
     phone_number: '',
     guardian_phone: '',
     date_of_birth: '',
+    gender: '',
     address: '',
     current_address: '',
   });
@@ -154,6 +157,7 @@ export default function ProfilePage() {
         student.phone_number || student.phone || student.contact_number || '',
       guardian_phone: student.guardian_phone || '',
       date_of_birth: student.date_of_birth || '',
+      gender: (student as any).gender || '',
       address: student.address || '',
       current_address: student.current_address || '',
     });
@@ -168,8 +172,8 @@ export default function ProfilePage() {
 
   const handleSave = async () => {
     if (!student) return;
-    if (!form.first_name.trim() || !form.last_name.trim()) {
-      setError('First name and last name are required.');
+    if (!form.first_name.trim() || !form.last_name.trim() || !form.gender) {
+      setError('First name, last name and gender are required.');
       return;
     }
     setSaving(true);
@@ -186,7 +190,7 @@ export default function ProfilePage() {
       // Sync photo_url from DB response if returned; otherwise mirror from form
       const updated = {
         ...student,
-        ...form,
+        ...nameCaseFields(form, NAME_FIELDS), // same casing the server saved
         photo_url: result.student?.photo_url ?? student.photo_url,
       };
       setStudent(updated);
@@ -394,6 +398,10 @@ export default function ProfilePage() {
               />
             </div>
             <div>
+              <Label required>Gender</Label>
+              <GenderSelect value={form.gender} onChange={(gender) => setForm({ ...form, gender })} />
+            </div>
+            <div>
               <Label>Permanent Address</Label>
               <Input
                 value={form.address}
@@ -455,6 +463,7 @@ export default function ProfilePage() {
                 label: 'Section',
                 value: isEnrolled ? enrolledSection : null,
               },
+              { icon: User, label: 'Gender', value: (student as any).gender },
               { icon: Mail, label: 'Email', value: student.email },
               {
                 icon: Phone,

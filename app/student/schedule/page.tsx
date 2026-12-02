@@ -8,8 +8,47 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { useState } from 'react';
+import { ScheduleOfClassesCard } from '@/components/schedule/schedule-of-classes';
+import { classSchedule, toScheduledClass, type ClassSchedule } from '@/lib/timetable';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useStudentAuth } from '../hooks/useStudentAuth';
+
+/** The student's "Schedule of Classes" (active subjects), in the school's printed grid format. */
+function ClassScheduleCard({ student }: { student: { id: string | number; first_name?: string; last_name?: string; grade_level?: string | null; section?: string | null } }) {
+  const [schedule, setSchedule] = useState<ClassSchedule | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetch('/api/student/dashboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentId: student.id }),
+    })
+      .then((res) => res.json())
+      .then((payload) => {
+        if (!payload?.success) throw new Error(payload?.error);
+        const classes: any[] = (payload.data?.classes ?? []).filter((c: any) => c.is_active !== false);
+        setSchedule(classSchedule(classes.map(toScheduledClass), 'student'));
+      })
+      .catch(() => setError('We could not load your class schedule. Please refresh the page.'));
+  }, [student.id]);
+
+  const name = [student.first_name, student.last_name].filter(Boolean).join(' ');
+  return (
+    <ScheduleOfClassesCard
+      title="Schedule of Classes"
+      description="Your subjects for the week"
+      schedule={schedule}
+      error={error}
+      emptyText="No class schedule yet. It appears here once you are enrolled in a section's subjects."
+      pdf={{
+        fileName: `Schedule_${name.replace(/\s+/g, '_') || 'student'}.pdf`,
+        info: [['Student', name], ['Grade', student.grade_level || ''], ['Section', student.section || '']],
+      }}
+    />
+  );
+}
 
 // Calendar of Activities Data
 interface CalendarActivity {
@@ -528,231 +567,159 @@ const calendarActivities: CalendarActivity[] = [
   { date: '2026-04-10', title: 'GRADUATION DAY', category: 'celebration' },
 ];
 
-// Color mapping for activity categories
+// Color mapping for activity categories (cell tint, and a stronger dot for lists/legend)
 const categoryColors: Record<string, string> = {
-  academic: 'bg-blue-200/50',
-  event: 'bg-green-200/50',
-  holiday: 'bg-purple-200/50',
-  test: 'bg-red-200/50',
-  workshop: 'bg-yellow-200/50',
-  celebration: 'bg-pink-200/50',
-  other: 'bg-gray-200/50',
+  academic: 'bg-blue-100',
+  event: 'bg-green-100',
+  holiday: 'bg-purple-100',
+  test: 'bg-red-100',
+  workshop: 'bg-yellow-100',
+  celebration: 'bg-pink-100',
+  other: 'bg-gray-100',
 };
+const categoryDots: Record<string, string> = {
+  academic: 'bg-blue-500',
+  event: 'bg-green-500',
+  holiday: 'bg-purple-500',
+  test: 'bg-red-500',
+  workshop: 'bg-yellow-500',
+  celebration: 'bg-pink-500',
+  other: 'bg-gray-400',
+};
+const LEGEND = ['academic', 'event', 'test', 'workshop', 'celebration', 'holiday'] as const;
 
 const monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-export default function SchedulePage() {
-  const { student, isLoading } = useStudentAuth();
-  const [currentMonth, setCurrentMonth] = useState(new Date().getMonth());
-  const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
+// Local "YYYY-MM-DD" (toISOString is UTC: in PH it shifts every date one day back)
+const localDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-  const getActivitiesForDate = (date: Date): CalendarActivity[] => {
-    const dateStr = date.toISOString().split('T')[0];
-    return calendarActivities.filter((activity) => activity.date === dateStr);
+/** Compact month calendar with the month's activities listed beside it. */
+function ActivitiesCalendar() {
+  const now = new Date();
+  const [month, setMonth] = useState(now.getMonth());
+  const [year, setYear] = useState(now.getFullYear());
+  const todayStr = localDate(now);
+
+  const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+  const monthActivities = calendarActivities
+    .filter((a) => a.date.startsWith(prefix))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const byDate = new Map<string, CalendarActivity[]>();
+  for (const a of monthActivities) byDate.set(a.date, [...(byDate.get(a.date) ?? []), a]);
+
+  const firstWeekday = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: (Date | null)[] = [
+    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => new Date(year, month, i + 1)),
+  ];
+
+  const step = (delta: number) => {
+    const d = new Date(year, month + delta, 1);
+    setMonth(d.getMonth());
+    setYear(d.getFullYear());
   };
-
-  const generateCalendarDays = () => {
-    const firstDay = new Date(currentYear, currentMonth, 1);
-    const lastDay = new Date(currentYear, currentMonth + 1, 0);
-    const daysInMonth = lastDay.getDate();
-    const startingDayOfWeek = firstDay.getDay();
-
-    const days: (Date | null)[] = [];
-
-    // Add empty cells for days before the first day of the month
-    for (let i = 0; i < startingDayOfWeek; i++) {
-      days.push(null);
-    }
-
-    // Add all days of the month
-    for (let day = 1; day <= daysInMonth; day++) {
-      days.push(new Date(currentYear, currentMonth, day));
-    }
-
-    return days;
-  };
-
-  const calendarDays = generateCalendarDays();
-
-  const navigateMonth = (direction: 'prev' | 'next') => {
-    if (direction === 'prev') {
-      if (currentMonth === 0) {
-        setCurrentMonth(11);
-        setCurrentYear(currentYear - 1);
-      } else {
-        setCurrentMonth(currentMonth - 1);
-      }
-    } else {
-      if (currentMonth === 11) {
-        setCurrentMonth(0);
-        setCurrentYear(currentYear + 1);
-      } else {
-        setCurrentMonth(currentMonth + 1);
-      }
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-xl font-bold text-red-800">Loading...</div>
-      </div>
-    );
-  }
-
-  if (!student) {
-    return null;
-  }
 
   return (
-    <div className="p-6 space-y-6">
-      <h2 className="text-2xl font-bold text-gray-900">
-        Calendar of Activities
-      </h2>
-
-      <Card className="bg-white border border-gray-200">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle>SY 2025-2026 Calendar of Activities</CardTitle>
-              <CardDescription>
-                School activities and important dates
-              </CardDescription>
-            </div>
-            <div className="flex items-center space-x-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigateMonth('prev')}
-                className="border-gray-300"
-              >
-                ←
-              </Button>
-              <span className="font-semibold text-gray-800 min-w-[200px] text-center">
-                {monthNames[currentMonth]} {currentYear}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigateMonth('next')}
-                className="border-gray-300"
-              >
-                →
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {/* Calendar Grid */}
-          <div className="grid grid-cols-7 gap-2 mb-4">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-              <div
-                key={day}
-                className="p-3 text-center font-semibold text-gray-700 text-base"
-              >
-                {day}
-              </div>
+    <Card className="bg-white border border-gray-200">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-3">
+        <div>
+          <CardTitle className="text-base">Calendar of Activities</CardTitle>
+          <CardDescription>School activities and important dates (S.Y. 2025-2026)</CardDescription>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => step(-1)} aria-label="Previous month">
+            <ChevronLeft className="w-4 h-4" />
+          </Button>
+          <span className="w-36 text-center text-sm font-semibold text-gray-800">
+            {monthNames[month]} {year}
+          </span>
+          <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => step(1)} aria-label="Next month">
+            <ChevronRight className="w-4 h-4" />
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+          {/* Month grid */}
+          <div className="grid grid-cols-7 gap-1 text-xs">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d} className="py-1 text-center font-semibold text-gray-500">{d}</div>
             ))}
-            {calendarDays.map((day, index) => {
-              if (!day) {
-                return <div key={`empty-${index}`} className="aspect-square" />;
-              }
-              const activities = getActivitiesForDate(day);
-              const isToday =
-                day.getDate() === new Date().getDate() &&
-                day.getMonth() === new Date().getMonth() &&
-                day.getFullYear() === new Date().getFullYear();
-              const primaryCategory = activities[0]?.category || null;
-              const bgColor = primaryCategory
-                ? categoryColors[primaryCategory]
-                : '';
-
+            {cells.map((day, i) => {
+              if (!day) return <div key={`empty-${i}`} />;
+              const key = localDate(day);
+              const items = byDate.get(key) ?? [];
+              const isToday = key === todayStr;
               return (
                 <div
-                  key={day.toISOString()}
-                  className={`aspect-square border border-gray-200 rounded p-2 relative flex flex-col items-center justify-center ${
-                    isToday ? 'ring-2 ring-red-600' : ''
-                  } ${bgColor}`}
+                  key={key}
+                  title={items.map((a) => a.title).join('\n') || undefined}
+                  className={`h-14 overflow-hidden rounded border p-1 ${isToday ? 'border-red-600 ring-1 ring-red-600' : 'border-gray-200'} ${items[0] ? categoryColors[items[0].category] : ''}`}
                 >
-                  <div
-                    className={`text-lg font-semibold text-center ${
-                      isToday ? 'text-red-600' : 'text-gray-900'
-                    }`}
-                  >
-                    {day.getDate()}
-                  </div>
-                  {activities.length > 0 && (
-                    <div className="mt-1 space-y-1 w-full">
-                      {activities.slice(0, 2).map((activity, idx) => (
-                        <div
-                          key={idx}
-                          className={`text-xs px-1 py-1 rounded text-center truncate ${
-                            categoryColors[activity.category]
-                          }`}
-                          title={activity.title}
-                        >
-                          {activity.title.length > 20
-                            ? activity.title.substring(0, 20) + '...'
-                            : activity.title}
-                        </div>
-                      ))}
-                      {activities.length > 2 && (
-                        <div className="text-xs text-gray-600 font-semibold text-center">
-                          +{activities.length - 2} more
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <div className={`font-semibold ${isToday ? 'text-red-700' : 'text-gray-800'}`}>{day.getDate()}</div>
+                  {items[0] && <div className="truncate text-[10px] leading-tight text-gray-700">{items[0].title}</div>}
+                  {items.length > 1 && <div className="text-[10px] font-medium text-gray-500">+{items.length - 1} more</div>}
                 </div>
               );
             })}
           </div>
 
-          {/* Legend */}
-          <div className="mt-6 pt-4 border-t border-gray-200">
-            <h4 className="font-semibold text-gray-800 mb-3">Legend:</h4>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="flex items-center space-x-2">
-                <div className="w-4 h-4 rounded bg-blue-200/50 border border-blue-300"></div>
-                <span className="text-sm text-gray-700">Academic</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-4 h-4 rounded bg-green-200/50 border border-green-300"></div>
-                <span className="text-sm text-gray-700">Event</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-4 h-4 rounded bg-red-200/50 border border-red-300"></div>
-                <span className="text-sm text-gray-700">Test</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-4 h-4 rounded bg-yellow-200/50 border border-yellow-300"></div>
-                <span className="text-sm text-gray-700">Workshop</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-4 h-4 rounded bg-pink-200/50 border border-pink-300"></div>
-                <span className="text-sm text-gray-700">Celebration</span>
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="w-4 h-4 rounded bg-purple-200/50 border border-purple-300"></div>
-                <span className="text-sm text-gray-700">Holiday</span>
-              </div>
-            </div>
+          {/* This month's activities */}
+          <div className="rounded-lg border border-gray-200 p-3">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">This month</p>
+            {monthActivities.length === 0 ? (
+              <p className="text-sm text-gray-500">No school activities this month.</p>
+            ) : (
+              <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {monthActivities.map((a, i) => (
+                  <li key={i} className="flex gap-2 text-sm">
+                    <span className="w-14 shrink-0 whitespace-nowrap font-semibold tabular-nums text-gray-900">
+                      {monthNames[month].slice(0, 3)} {Number(a.date.slice(8))}
+                    </span>
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${categoryDots[a.category]}`} />
+                    <span className="text-gray-700">{a.title}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
+          {LEGEND.map((c) => (
+            <span key={c} className="inline-flex items-center gap-1.5 capitalize">
+              <span className={`h-2.5 w-2.5 rounded-full ${categoryDots[c]}`} />
+              {c}
+            </span>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function SchedulePage() {
+  const { student, isLoading } = useStudentAuth();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="animate-spin rounded-full h-10 w-10 border-4 border-red-800 border-t-transparent" />
+      </div>
+    );
+  }
+  if (!student) return null;
+
+  return (
+    <div className="p-6 space-y-4">
+      <h2 className="text-2xl font-bold text-gray-900">Schedule</h2>
+      <ClassScheduleCard student={student as any} />
+      <ActivitiesCalendar />
     </div>
   );
 }
