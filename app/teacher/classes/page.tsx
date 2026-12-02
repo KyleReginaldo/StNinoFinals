@@ -217,7 +217,7 @@ export default function TeacherClassesPage() {
     drawGenderTables(doc, classItem.students, 46, (rows) => rows.map((s, i) => [i + 1, s.student_number, s.last_name, s.first_name, s.grade_level || '—', s.section || '—']), {
       head: [['#', 'LRN', 'Last Name', 'First Name', 'Grade Level', 'Section']],
       theme: 'grid',
-      headStyles: { fillColor: [30, 58, 138], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
+      headStyles: { fillColor: [153, 27, 27], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
       bodyStyles: { fontSize: 8 },
       columnStyles: { 0: { halign: 'center', cellWidth: 10 } },
       margin: { left: 15, right: 15 },

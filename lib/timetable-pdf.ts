@@ -1,6 +1,6 @@
 import type { jsPDF } from 'jspdf';
 import autoTable, { type CellInput } from 'jspdf-autotable';
-import { buildTimetable, shortTime, TIMETABLE_DAY_NAMES, timetableColors, type TimetableEntry } from './timetable';
+import { blockLines, buildTimetable, shortTime, TIMETABLE_DAY_NAMES, timetableColors, type TimetableEntry } from './timetable';
 
 export interface ScheduleOfClassesPdf {
   schoolYear?: string;
@@ -43,7 +43,7 @@ function drawScheduleOfClasses(doc: jsPDF, { schoolYear, info, entries, legend }
       if (cell && 'coveredBy' in cell) return []; // spanned by a cell above
       if (!cell) return [''];
       return [{
-        content: cell.entries.map((e) => e.lines.join('\n')).join('\n'),
+        content: blockLines(cell).join('\n'),
         rowSpan: cell.span,
         styles: { fillColor: colorOf(cell.entries[0].colorKey), fontStyle: 'bold', halign: 'center', valign: 'middle' },
       }];
@@ -55,7 +55,8 @@ function drawScheduleOfClasses(doc: jsPDF, { schoolYear, info, entries, legend }
     head: [[{ content: 'TIME', colSpan: 2 }, ...days.map((d) => TIMETABLE_DAY_NAMES[d].toUpperCase())]],
     body: body.length ? body : [[{ content: 'No scheduled classes', colSpan: days.length + 2, styles: { halign: 'center' } }]],
     theme: 'grid',
-    styles: { fontSize: 6.5, cellPadding: 0.8, lineColor: [60, 60, 60], lineWidth: 0.2, textColor: [20, 20, 20], minCellHeight: 5 },
+    // 2 text lines fit one half-hour row, so every row has the same height
+    styles: { fontSize: 6, cellPadding: 0.6, lineColor: [60, 60, 60], lineWidth: 0.2, textColor: [20, 20, 20], minCellHeight: 6.2 },
     headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', fontSize: 8 },
     columnStyles: {
       0: { cellWidth: 12, halign: 'center' },
